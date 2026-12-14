@@ -1,0 +1,55 @@
+{
+  "version": "1.0",
+  "appId": "a2868ea9-0bdd-4469-922b-5f118d301ab1",
+  "appDisplayName": "vibe-xebiaapp",
+  "region": "prod",
+  "appType": "CodeApp",
+  "environmentId": "d495f773-9e8f-e482-a45d-4245238d0cda",
+  "description": " ",
+  "buildPath": "./dist",
+  "buildEntryPoint": "index.html",
+  "localAppUrl": "http://localhost:3000",
+  "logoPath": "Default",
+  "connectionReferences": {
+    "57637baa-11ac-46ea-8494-9304e0aa16ec": {
+      "id": "/providers/Microsoft.PowerApps/apis/shared_office365users",
+      "displayName": "Office 365 Users",
+      "dataSources": [
+        "office365users"
+      ],
+      "dataSets": {}
+    }
+  },
+  "databaseReferences": {
+    "default.cds": {
+      "dataSources": {
+        "audititems": {
+          "entitySetName": "cr123_audititems",
+          "logicalName": "cr123_audititem",
+          "isHidden": false
+        },
+        "correctiveactions": {
+          "entitySetName": "cr123_correctiveactions",
+          "logicalName": "cr123_correctiveaction",
+          "isHidden": false
+        },
+        "vendornames": {
+          "entitySetName": "new_vendornames",
+          "logicalName": "new_vendorname",
+          "isHidden": false
+        },
+        "checklisttemplates": {
+          "entitySetName": "new_checklisttemplates",
+          "logicalName": "new_checklisttemplate",
+          "isHidden": false
+        },
+        "audits": {
+          "entitySetName": "new_audits",
+          "logicalName": "new_audit",
+          "isHidden": false
+        }
+      },
+      "environmentVariableName": ""
+    }
+  }
+}
