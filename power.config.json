@@ -47,6 +47,11 @@
           "entitySetName": "new_audits",
           "logicalName": "new_audit",
           "isHidden": false
+        },
+        "defectphotos": {
+          "entitySetName": "new_defectphotos",
+          "logicalName": "new_defectphoto",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

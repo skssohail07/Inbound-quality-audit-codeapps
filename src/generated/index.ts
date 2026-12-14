@@ -9,6 +9,7 @@ export * as Cr123_audititemsModel from './models/Cr123_audititemsModel';
 export * as Cr123_correctiveactionsModel from './models/Cr123_correctiveactionsModel';
 export * as New_auditsModel from './models/New_auditsModel';
 export * as New_checklisttemplatesModel from './models/New_checklisttemplatesModel';
+export * as New_defectphotosModel from './models/New_defectphotosModel';
 export * as New_vendornamesModel from './models/New_vendornamesModel';
 export * as Office365UsersModel from './models/Office365UsersModel';
 
@@ -17,5 +18,6 @@ export * from './services/Cr123_audititemsService';
 export * from './services/Cr123_correctiveactionsService';
 export * from './services/New_auditsService';
 export * from './services/New_checklisttemplatesService';
+export * from './services/New_defectphotosService';
 export * from './services/New_vendornamesService';
 export * from './services/Office365UsersService';

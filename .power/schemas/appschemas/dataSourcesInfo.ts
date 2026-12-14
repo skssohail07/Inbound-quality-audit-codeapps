@@ -33,6 +33,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "new_defectphotos": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "new_defectphotoid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "new_vendornames": {
     "tableId": "",
     "version": "",

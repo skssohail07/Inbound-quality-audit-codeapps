@@ -12,6 +12,7 @@ Stack:
   - new_audit (Audit)
   - cr123_audititem (Audit Item)
   - cr123_correctiveaction (Corrective Action)
+  - new_defectphoto (Defect Photo: one row per photo, lookup new_AuditItem -> cr123_audititem, image column new_photo)
 - Column prefixes may also be mixed (new_ vs cr123_), even within related tables. Always take column and navigation property names from the generated model in src/generated/models/, never from the table prefix.
 - Office 365 Users connector for the signed-in user
 

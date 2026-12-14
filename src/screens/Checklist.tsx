@@ -26,7 +26,8 @@ import { getAudit, type Audit } from '../data/audits'
 import { getAuditItems, type AuditItem } from '../data/auditItems'
 import { getActiveChecklistItems, type ChecklistItem } from '../data/checklist'
 import { AuditItemResultChoice, AuditStatusChoice, choiceLabels } from '../data/choices'
-import { useAuditDraft } from '../context/AuditDraftContext'
+import { validateDefect } from '../data/defectValidation'
+import { useAuditDraft, type DefectPhoto, type ItemAnswer } from '../context/AuditDraftContext'
 import ResultToggle from '../components/ResultToggle'
 import DefectPanel from '../components/DefectPanel'
 
@@ -66,6 +67,17 @@ const useStyles = makeStyles({
     padding: tokens.spacingHorizontalL,
   },
   itemText: { flex: '1 1 280px', fontSize: tokens.fontSizeBase500, lineHeight: tokens.lineHeightBase500 },
+  defectRow: {
+    flexBasis: '100%',
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalM,
+    paddingTop: tokens.spacingVerticalS,
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  defectSummary: { flex: '1 1 240px', fontSize: tokens.fontSizeBase400 },
+  editDefect: { minHeight: '48px' },
   // Sticks to the bottom so the submit button is always under the thumb.
   footer: {
     position: 'sticky',
@@ -87,6 +99,39 @@ function errorText(err: unknown) {
   return err instanceof Error ? err.message : String(err)
 }
 
+// A failed item's defect is complete when it was saved in the panel and still passes the
+// same rules the panel uses (photos count only if they are still in memory).
+function defectStatus(answer: ItemAnswer, itemPhotos: readonly DefectPhoto[] | undefined, sampleSize?: number) {
+  const d = answer.defect ?? {}
+  const photoCount = itemPhotos?.length ?? 0
+  const errors = validateDefect(
+    {
+      defectType: d.defectType,
+      severity: d.severity,
+      quantity: d.quantity?.toString() ?? '',
+      description: d.description ?? '',
+      photoCount,
+    },
+    sampleSize,
+  )
+  return {
+    complete: !!d.saved && Object.keys(errors).length === 0,
+    photosLost: (d.photoCount ?? 0) > photoCount, // e.g. after a page refresh
+    photoCount,
+  }
+}
+
+function defectSummaryText(answer: ItemAnswer, photoCount: number) {
+  const d = answer.defect ?? {}
+  const parts = [
+    d.defectType !== undefined ? choiceLabels.defectType[d.defectType] : 'No type',
+    d.severity !== undefined ? choiceLabels.defectSeverity[d.severity] : 'No severity',
+    `Qty ${d.quantity ?? '-'}`,
+    `${photoCount} photo${photoCount === 1 ? '' : 's'}`,
+  ]
+  return parts.join(' · ')
+}
+
 const savedBadge = {
   [AuditItemResultChoice.Pass]: 'success',
   [AuditItemResultChoice.Fail]: 'danger',
@@ -97,7 +142,7 @@ export default function Checklist() {
   const styles = useStyles()
   const navigate = useNavigate()
   const { auditId = '' } = useParams()
-  const { answers, setResult } = useAuditDraft(auditId)
+  const { answers, photos, setResult } = useAuditDraft(auditId)
 
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -126,6 +171,11 @@ export default function Checklist() {
   const items = state.status === 'ready' ? state.items : []
   const answered = items.filter((i) => answers[i.id]).length
   const remaining = items.length - answered
+  const sampleSize = state.status === 'ready' ? state.audit.sampleSize : undefined
+  const incompleteDefects = items.filter((i) => {
+    const a = answers[i.id]
+    return a?.result === AuditItemResultChoice.Fail && !defectStatus(a, photos[i.id], sampleSize).complete
+  }).length
   const hasUnsaved = editable && answered > 0
 
   // Warn on refresh / closing the tab / leaving the site while answers aren't submitted.
@@ -238,6 +288,9 @@ export default function Checklist() {
           <ol className={styles.list}>
             {items.map((item, index) => {
               const saved = savedByChecklistItem.get(item.id)
+              const itemAnswer = answers[item.id]
+              const failed = editable && itemAnswer?.result === AuditItemResultChoice.Fail
+              const defect = failed ? defectStatus(itemAnswer, photos[item.id], audit.sampleSize) : undefined
               return (
                 <li key={item.id}>
                   <Card className={styles.item}>
@@ -259,6 +312,25 @@ export default function Checklist() {
                         Not recorded
                       </Badge>
                     )}
+
+                    {failed && defect && (
+                      <div className={styles.defectRow}>
+                        <Text className={styles.defectSummary}>{defectSummaryText(itemAnswer, defect.photoCount)}</Text>
+                        {!defect.complete && (
+                          <Badge size="large" appearance="filled" color="danger">
+                            Defect incomplete
+                          </Badge>
+                        )}
+                        {defect.photosLost && (
+                          <Badge size="large" appearance="tint" color="warning">
+                            Photos need to be added again
+                          </Badge>
+                        )}
+                        <Button size="large" className={styles.editDefect} onClick={() => setDefectItemId(item.id)}>
+                          Edit defect
+                        </Button>
+                      </div>
+                    )}
                   </Card>
                 </li>
               )
@@ -271,17 +343,30 @@ export default function Checklist() {
                 appearance="primary"
                 size="large"
                 className={styles.submit}
-                disabled={remaining > 0}
+                disabled={remaining > 0 || incompleteDefects > 0}
                 onClick={() => navigate(`/audit/${auditId}/summary`)}
               >
-                {remaining > 0 ? `Answer ${remaining} more to review` : 'Review and submit'}
+                {remaining > 0
+                  ? `Answer ${remaining} more to review`
+                  : incompleteDefects > 0
+                    ? `Finish ${incompleteDefects} defect${incompleteDefects === 1 ? '' : 's'} to review`
+                    : 'Review and submit'}
               </Button>
             </div>
           )}
         </>
       )}
 
-      <DefectPanel open={!!defectItem} itemText={defectItem?.text ?? ''} onClose={() => setDefectItemId(undefined)} />
+      {/* Mounted only while open, keyed by item, so each opening starts from the saved draft. */}
+      {editable && defectItem && (
+        <DefectPanel
+          key={defectItem.id}
+          auditId={auditId}
+          item={defectItem}
+          sampleSize={audit.sampleSize}
+          onClose={() => setDefectItemId(undefined)}
+        />
+      )}
 
       <Dialog open={leaveTo !== undefined} onOpenChange={(_, d) => !d.open && setLeaveTo(undefined)}>
         <DialogSurface>
