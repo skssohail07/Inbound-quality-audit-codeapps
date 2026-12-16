@@ -7,7 +7,7 @@ import Home from './screens/Home'
 import Scan from './screens/Scan'
 import Checklist from './screens/Checklist'
 import { AuditDraftProvider } from './context/AuditDraftContext'
-import AuditSummary from './screens/AuditSummary'
+import Summary from './screens/Summary'
 import QaQueue from './screens/QaQueue'
 import QaAction from './screens/QaAction'
 
@@ -94,7 +94,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/scan" element={<Scan />} />
             <Route path="/audit/:auditId/checklist" element={<Checklist />} />
-            <Route path="/audit/:auditId/summary" element={<AuditSummary />} />
+            <Route path="/audit/:auditId/summary" element={<Summary />} />
             <Route path="/qa" element={<QaQueue />} />
             <Route path="/qa/action/:actionId" element={<QaAction />} />
             {DevTest && (

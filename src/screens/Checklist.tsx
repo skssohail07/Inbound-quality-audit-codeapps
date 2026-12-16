@@ -26,8 +26,8 @@ import { getAudit, type Audit } from '../data/audits'
 import { getAuditItems, type AuditItem } from '../data/auditItems'
 import { getActiveChecklistItems, type ChecklistItem } from '../data/checklist'
 import { AuditItemResultChoice, AuditStatusChoice, choiceLabels } from '../data/choices'
-import { validateDefect } from '../data/defectValidation'
-import { useAuditDraft, type DefectPhoto, type ItemAnswer } from '../context/AuditDraftContext'
+import { defectStatus, draftReadiness } from '../logic/defects'
+import { useAuditDraft, type ItemAnswer } from '../context/AuditDraftContext'
 import ResultToggle from '../components/ResultToggle'
 import DefectPanel from '../components/DefectPanel'
 
@@ -99,28 +99,6 @@ function errorText(err: unknown) {
   return err instanceof Error ? err.message : String(err)
 }
 
-// A failed item's defect is complete when it was saved in the panel and still passes the
-// same rules the panel uses (photos count only if they are still in memory).
-function defectStatus(answer: ItemAnswer, itemPhotos: readonly DefectPhoto[] | undefined, sampleSize?: number) {
-  const d = answer.defect ?? {}
-  const photoCount = itemPhotos?.length ?? 0
-  const errors = validateDefect(
-    {
-      defectType: d.defectType,
-      severity: d.severity,
-      quantity: d.quantity?.toString() ?? '',
-      description: d.description ?? '',
-      photoCount,
-    },
-    sampleSize,
-  )
-  return {
-    complete: !!d.saved && Object.keys(errors).length === 0,
-    photosLost: (d.photoCount ?? 0) > photoCount, // e.g. after a page refresh
-    photoCount,
-  }
-}
-
 function defectSummaryText(answer: ItemAnswer, photoCount: number) {
   const d = answer.defect ?? {}
   const parts = [
@@ -170,12 +148,13 @@ export default function Checklist() {
   const editable = state.status === 'ready' && state.audit.status === AuditStatusChoice.Draft
   const items = state.status === 'ready' ? state.items : []
   const answered = items.filter((i) => answers[i.id]).length
-  const remaining = items.length - answered
   const sampleSize = state.status === 'ready' ? state.audit.sampleSize : undefined
-  const incompleteDefects = items.filter((i) => {
-    const a = answers[i.id]
-    return a?.result === AuditItemResultChoice.Fail && !defectStatus(a, photos[i.id], sampleSize).complete
-  }).length
+  const { remaining, incompleteDefects } = draftReadiness(
+    items.map((i) => i.id),
+    answers,
+    photos,
+    sampleSize,
+  )
   const hasUnsaved = editable && answered > 0
 
   // Warn on refresh / closing the tab / leaving the site while answers aren't submitted.

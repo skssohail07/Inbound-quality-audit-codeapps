@@ -14,7 +14,6 @@ export interface AuditItem {
   severity?: DefectSeverityChoice
   defectQty?: number
   comment: string
-  hasPhoto: boolean
 }
 
 const ITEM_COLUMNS = [
@@ -27,7 +26,6 @@ const ITEM_COLUMNS = [
   'cr123_defectseverity',
   'cr123_quantityaffected',
   'cr123_defectdescription',
-  'cr123_defectphotoid',
 ]
 
 function toAuditItem(r: Cr123_audititems): AuditItem {
@@ -41,7 +39,6 @@ function toAuditItem(r: Cr123_audititems): AuditItem {
     severity: r.cr123_defectseverity,
     defectQty: r.cr123_quantityaffected,
     comment: r.cr123_defectdescription ?? '',
-    hasPhoto: Boolean(r.cr123_defectphotoid),
   }
 }
 
@@ -109,21 +106,5 @@ export async function updateAuditItem(itemId: string, changes: AuditItemChanges)
   unwrap(await Cr123_audititemsService.update(assertGuid(itemId), typed), 'save the audit item')
 }
 
-// Photo: the item must be saved first, then the image is uploaded to it.
-export async function uploadDefectPhoto(itemId: string, photo: File): Promise<void> {
-  unwrap(await Cr123_audititemsService.upload(assertGuid(itemId), 'cr123_defectphoto', photo), 'upload the photo')
-}
-
-export async function removeDefectPhoto(itemId: string): Promise<void> {
-  unwrap(await Cr123_audititemsService.deleteFileOrImage(assertGuid(itemId), 'cr123_defectphoto'), 'remove the photo')
-}
-
-// Returns the photo as a Blob (use URL.createObjectURL to show it, and revoke it after).
-// Only call when item.hasPhoto is true.
-export async function downloadDefectPhoto(itemId: string, fullSize = false): Promise<Blob> {
-  const bytes = unwrap(
-    await Cr123_audititemsService.downloadImage(assertGuid(itemId), 'cr123_defectphoto', fullSize),
-    'load the photo',
-  )
-  return new Blob([new Uint8Array(bytes)])
-}
+// Defect photos are NOT stored on the audit item (its cr123_defectphoto column keeps only
+// one thumbnail). They are Defect Photo rows - see defectPhotos.ts.

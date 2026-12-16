@@ -5,6 +5,9 @@ export const QA_LEAD_EMAILS: readonly string[] = [
   'Sohail.SK@xebia.com',
 ]
 
+// An audit passes only with a score of at least this percentage (and no Critical defect).
+export const PASS_SCORE_THRESHOLD = 95
+
 export function isQaLead(email: string | undefined): boolean {
   if (!email) return false
   const wanted = email.trim().toLowerCase()
