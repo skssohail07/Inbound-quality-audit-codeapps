@@ -1,19 +1,17 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom'
 import { MessageBar, MessageBarBody, MessageBarTitle, Spinner } from '@fluentui/react-components'
 import { getContext } from '@microsoft/power-apps/app'
 import Layout from './components/Layout'
+import QaGuard from './components/QaGuard'
+import RouteError from './components/RouteError'
+import { AuditDraftProvider } from './context/AuditDraftContext'
 import Home from './screens/Home'
 import Scan from './screens/Scan'
 import Checklist from './screens/Checklist'
-import { AuditDraftProvider } from './context/AuditDraftContext'
 import Summary from './screens/Summary'
 import QaQueue from './screens/QaQueue'
 import ActionDetail from './screens/ActionDetail'
-import QaGuard from './components/QaGuard'
-
-// TEMPORARY: data layer test page, only in dev builds. Delete with src/screens/DevTest.tsx.
-const DevTest = import.meta.env.DEV ? lazy(() => import('./screens/DevTest')) : null
 
 type SdkState =
   | { status: 'loading' }
@@ -87,35 +85,45 @@ function App() {
     )
 
   return (
-    <BrowserRouter>
-      {/* Checklist answers shared between the Checklist and Summary screens. */}
-      <AuditDraftProvider>
-        <Routes>
-          <Route element={<Layout fallbackName={sdk.userName} />}>
-            <Route path="/" element={<Home />} />
-            <Route path="/scan" element={<Scan />} />
-            <Route path="/audit/:auditId/checklist" element={<Checklist />} />
-            <Route path="/audit/:auditId/summary" element={<Summary />} />
-            {/* QA leads only (QA_LEAD_EMAILS in src/config.ts). */}
-            <Route element={<QaGuard />}>
-              <Route path="/qa" element={<QaQueue />} />
-              <Route path="/qa/action/:actionId" element={<ActionDetail />} />
-            </Route>
-            {DevTest && (
-              <Route
-                path="/dev"
-                element={
-                  <Suspense fallback={<Spinner label="Loading test page..." />}>
-                    <DevTest />
-                  </Suspense>
-                }
-              />
-            )}
-          </Route>
-        </Routes>
-      </AuditDraftProvider>
-    </BrowserRouter>
+    // Checklist answers shared between the Checklist and Summary screens.
+    <AuditDraftProvider>
+      <AppRouter userName={sdk.userName} />
+    </AuditDraftProvider>
   )
+}
+
+// A "data router" (createBrowserRouter) rather than <BrowserRouter>: it is what makes
+// useBlocker (LeaveGuard) and errorElement (RouteError) work. Created once.
+function AppRouter({ userName }: { userName?: string }) {
+  const [router] = useState(() =>
+    createBrowserRouter([
+      {
+        element: <Layout fallbackName={userName} />,
+        children: [
+          {
+            // Pathless wrapper so a crash shows RouteError inside the layout (top bar stays).
+            errorElement: <RouteError />,
+            children: [
+              { path: '/', element: <Home /> },
+              { path: '/scan', element: <Scan /> },
+              { path: '/audit/:auditId/checklist', element: <Checklist /> },
+              { path: '/audit/:auditId/summary', element: <Summary /> },
+              {
+                // QA leads only (QA_LEAD_EMAILS in src/config.ts).
+                element: <QaGuard />,
+                children: [
+                  { path: '/qa', element: <QaQueue /> },
+                  { path: '/qa/action/:actionId', element: <ActionDetail /> },
+                ],
+              },
+              { path: '*', element: <Navigate to="/" replace /> },
+            ],
+          },
+        ],
+      },
+    ]),
+  )
+  return <RouterProvider router={router} />
 }
 
 export default App

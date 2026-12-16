@@ -15,6 +15,7 @@ import {
   tokens,
 } from '@fluentui/react-components'
 import BarcodeScannerDialog from '../components/BarcodeScannerDialog'
+import LeaveGuard from '../components/LeaveGuard'
 import { createDraftAudit } from '../data/audits'
 import { getCurrentUser } from '../data/currentUser'
 import { calcSampleSize } from '../data/sampleSize'
@@ -23,6 +24,7 @@ import { getVendors, type Vendor } from '../data/vendors'
 const useStyles = makeStyles({
   page: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalL, maxWidth: '640px', margin: '0 auto' },
   touch: { minHeight: '44px' },
+  backButton: { alignSelf: 'flex-start', minHeight: '48px' },
   startButton: { minHeight: '64px', fontSize: tokens.fontSizeBase400 },
 })
 
@@ -54,6 +56,7 @@ export default function Scan() {
   const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string>()
+  const starting = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -92,9 +95,11 @@ export default function Scan() {
   }, [])
 
   const handleStart = async () => {
+    if (starting.current) return // a second tap before re-render must not create a second audit
     setSubmitted(true)
     setSaveError(undefined)
     if (hasErrors || !vendorId) return
+    starting.current = true
     setSaving(true)
     try {
       const user = await getCurrentUser()
@@ -111,14 +116,20 @@ export default function Scan() {
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err))
       setSaving(false)
+      starting.current = false
     }
   }
+
+  const hasTyped = Boolean(shipmentRef || poNumber || vendorId || quantityText || sampleOverride)
 
   const vendors = vendorsState.status === 'ready' ? vendorsState.vendors : []
   const visibleVendors = vendors.filter((v) => v.name.toLowerCase().includes(vendorQuery.trim().toLowerCase()))
 
   return (
     <div className={styles.page}>
+      <Button appearance="subtle" size="large" className={styles.backButton} onClick={() => navigate('/')}>
+        ← Home
+      </Button>
       <Title2>Scan shipment</Title2>
 
       <Field
@@ -170,6 +181,13 @@ export default function Scan() {
             >
               Try again
             </Button>
+          </MessageBar>
+        ) : vendors.length === 0 ? (
+          <MessageBar intent="warning">
+            <MessageBarBody>
+              <MessageBarTitle>No active vendors</MessageBarTitle>
+              There are no vendors to choose from. Ask an administrator to add or activate vendors.
+            </MessageBarBody>
           </MessageBar>
         ) : (
           <Combobox
@@ -245,6 +263,13 @@ export default function Scan() {
       </Button>
 
       {scanOpen && <BarcodeScannerDialog open onClose={() => setScanOpen(false)} onScan={handleScanned} />}
+
+      <LeaveGuard
+        when={hasTyped}
+        allow={(path) => path.startsWith('/audit/')} // going on to the new audit's checklist
+        title="Leave without starting the audit?"
+        message="The shipment details you entered will be lost."
+      />
     </div>
   )
 }

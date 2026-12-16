@@ -6,12 +6,6 @@ import {
   Button,
   Caption1,
   Card,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
   Dropdown,
   Field,
   Input,
@@ -51,6 +45,7 @@ import {
 } from '../data/choices'
 import ChoiceButtons, { type ChoiceButtonOption } from '../components/ChoiceButtons'
 import DefectPhotoThumb from '../components/DefectPhotoThumb'
+import LeaveGuard from '../components/LeaveGuard'
 import OwnerPicker from '../components/OwnerPicker'
 import PhotoViewer from '../components/PhotoViewer'
 
@@ -165,7 +160,7 @@ export default function ActionDetail() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ intent: 'success' | 'error' | 'warning'; text: string }>()
   const [viewer, setViewer] = useState<{ photoId: string; title: string }>()
-  const [leaveOpen, setLeaveOpen] = useState(false)
+  const busy = useRef(false) // blocks double taps before React re-renders the disabled button
 
   const ownerRef = useRef<HTMLInputElement>(null)
   const dueRef = useRef<HTMLInputElement>(null)
@@ -217,18 +212,7 @@ export default function ActionDetail() {
       form.status !== saved.status ||
       form.notes !== saved.notes)
 
-  // Warn on refresh / closing the tab while there are unsaved edits.
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
-
-  const backToQueue = () => (dirty ? setLeaveOpen(true) : navigate('/qa'))
+  const backToQueue = () => navigate('/qa') // LeaveGuard asks first if there are unsaved edits
 
   if (load.status === 'loading' || !form || !saved)
     return load.status === 'error' ? (
@@ -277,7 +261,7 @@ export default function ActionDetail() {
   }
 
   async function save() {
-    if (saving || !form || !saved) return
+    if (busy.current || !form || !saved) return
     setTriedSave(true)
     const order: FormField[] = ['ownerEmail', 'dueDate', 'notes']
     const firstInvalid = order.find((f) => errors[f])
@@ -288,6 +272,7 @@ export default function ActionDetail() {
       return
     }
 
+    busy.current = true
     setSaving(true)
     setMessage(undefined)
     try {
@@ -327,12 +312,14 @@ export default function ActionDetail() {
     } catch (err) {
       setMessage({ intent: 'error', text: `Could not save: ${errorText(err)}` })
     } finally {
+      busy.current = false
       setSaving(false)
     }
   }
 
   async function reopen() {
-    if (saving) return
+    if (busy.current) return
+    busy.current = true
     setSaving(true)
     setMessage(undefined)
     try {
@@ -342,6 +329,7 @@ export default function ActionDetail() {
     } catch (err) {
       setMessage({ intent: 'error', text: `Could not reopen: ${errorText(err)}` })
     } finally {
+      busy.current = false
       setSaving(false)
     }
   }
@@ -539,22 +527,11 @@ export default function ActionDetail() {
 
       {viewer && <PhotoViewer photoId={viewer.photoId} title={viewer.title} onClose={() => setViewer(undefined)} />}
 
-      <Dialog open={leaveOpen} onOpenChange={(_, d) => !d.open && setLeaveOpen(false)}>
-        <DialogSurface>
-          <DialogBody>
-            <DialogTitle>Leave without saving?</DialogTitle>
-            <DialogContent>Your changes to this corrective action will be lost.</DialogContent>
-            <DialogActions>
-              <Button size="large" onClick={() => setLeaveOpen(false)}>
-                Stay
-              </Button>
-              <Button size="large" appearance="primary" onClick={() => navigate('/qa')}>
-                Leave
-              </Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+      <LeaveGuard
+        when={dirty && !saving}
+        title="Leave without saving?"
+        message="Your changes to this corrective action will be lost."
+      />
     </div>
   )
 }

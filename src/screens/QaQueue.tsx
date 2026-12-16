@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Badge,
@@ -32,6 +32,7 @@ const useStyles = makeStyles({
   list: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM, listStyle: 'none', margin: 0, padding: 0 },
   row: {
     display: 'flex',
+    flexDirection: 'row', // Fluent Card defaults to a column
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
@@ -118,6 +119,7 @@ export default function QaQueue() {
   const [statusFilter, setStatusFilter] = useState<StatusFilterKey>('active')
   const [mineOnly, setMineOnly] = useState(false)
   const [creatingFor, setCreatingFor] = useState<string>()
+  const creating = useRef(false)
   const [createError, setCreateError] = useState<string>()
 
   useEffect(() => {
@@ -170,7 +172,8 @@ export default function QaQueue() {
   }
 
   async function createAction(audit: Audit) {
-    if (creatingFor) return
+    if (creating.current) return // a second tap before re-render must not create a second action
+    creating.current = true
     setCreatingFor(audit.id)
     setCreateError(undefined)
     try {
@@ -179,6 +182,7 @@ export default function QaQueue() {
     } catch (err) {
       setCreateError(`Could not create an action for ${audit.reference}: ${errorText(err)}`)
       setCreatingFor(undefined)
+      creating.current = false
     }
   }
 

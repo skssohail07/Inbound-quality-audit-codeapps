@@ -39,6 +39,7 @@ import { calculateResult, calculateScore } from '../logic/scoring'
 import { draftReadiness } from '../logic/defects'
 import { useAuditDraft } from '../context/AuditDraftContext'
 import PhotoThumb from '../components/PhotoThumb'
+import LeaveGuard from '../components/LeaveGuard'
 
 const useStyles = makeStyles({
   page: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalL, maxWidth: '960px', margin: '0 auto' },
@@ -167,17 +168,6 @@ export default function Summary() {
     }
   }, [auditId, attempt])
 
-  // Leaving mid-save would leave a half-saved Draft; warn on refresh / closing the tab.
-  useEffect(() => {
-    if (submit.status !== 'saving') return
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [submit.status])
-
   // ---- Done (checked first: clearDraft() has emptied the answers by now) ----
   if (submit.status === 'done')
     return (
@@ -190,7 +180,8 @@ export default function Summary() {
           </div>
           <Body1>
             {submit.result === AuditResultChoice.Fail
-              ? 'QA has been notified and will follow up on this shipment.'
+              ? // Restore "QA has been notified and will follow up on this shipment." once the Power Automate flow exists.
+                'Audit submitted. A QA follow-up will be created for failed audits.'
               : 'Thanks - the shipment passed inspection.'}
           </Body1>
           <Button appearance="primary" size="large" className={styles.footerButton} onClick={() => navigate('/')}>
@@ -470,6 +461,13 @@ export default function Summary() {
           </Button>
         )}
       </div>
+
+      {/* Leaving mid-save would leave a half-saved Draft. */}
+      <LeaveGuard
+        when={saving}
+        title="Submit still in progress"
+        message="The audit is still being saved. If you leave now it stays a Draft and you will need to submit again."
+      />
     </div>
   )
 }

@@ -6,12 +6,6 @@ import {
   Button,
   Caption1,
   Card,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
   MessageBar,
   MessageBarActions,
   MessageBarBody,
@@ -30,6 +24,7 @@ import { defectStatus, draftReadiness } from '../logic/defects'
 import { useAuditDraft, type ItemAnswer } from '../context/AuditDraftContext'
 import ResultToggle from '../components/ResultToggle'
 import DefectPanel from '../components/DefectPanel'
+import LeaveGuard from '../components/LeaveGuard'
 
 const useStyles = makeStyles({
   page: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM, maxWidth: '960px', margin: '0 auto' },
@@ -58,13 +53,17 @@ const useStyles = makeStyles({
   },
   progressText: { fontSize: tokens.fontSizeBase400, fontWeight: tokens.fontWeightSemibold },
   list: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM, listStyle: 'none', margin: 0, padding: 0 },
+  // Fluent Card stacks its children in a column by default; in a column the text's
+  // 280px flex-basis became 280px of empty height. Row + wrap keeps each item compact:
+  // text and buttons side by side, buttons drop below the text only when there's no room.
   item: {
     display: 'flex',
+    flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: tokens.spacingHorizontalL,
-    padding: tokens.spacingHorizontalL,
+    gap: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
   },
   itemText: { flex: '1 1 280px', fontSize: tokens.fontSizeBase500, lineHeight: tokens.lineHeightBase500 },
   defectRow: {
@@ -125,7 +124,6 @@ export default function Checklist() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [defectItemId, setDefectItemId] = useState<string>()
-  const [leaveTo, setLeaveTo] = useState<string>() // set = "unsaved answers" dialog is open
 
   useEffect(() => {
     let cancelled = false
@@ -155,20 +153,9 @@ export default function Checklist() {
     photos,
     sampleSize,
   )
-  const hasUnsaved = editable && answered > 0
+  const hasUnsaved = editable && answered > 0 // LeaveGuard asks before leaving
 
-  // Warn on refresh / closing the tab / leaving the site while answers aren't submitted.
-  useEffect(() => {
-    if (!hasUnsaved) return
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = '' // older browsers need this to show the prompt
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [hasUnsaved])
-
-  const goHome = () => (hasUnsaved ? setLeaveTo('/') : navigate('/'))
+  const goHome = () => navigate('/')
 
   const answer = (item: ChecklistItem, result: AuditItemResultChoice) => {
     setResult(item.id, result)
@@ -347,25 +334,12 @@ export default function Checklist() {
         />
       )}
 
-      <Dialog open={leaveTo !== undefined} onOpenChange={(_, d) => !d.open && setLeaveTo(undefined)}>
-        <DialogSurface>
-          <DialogBody>
-            <DialogTitle>Leave this checklist?</DialogTitle>
-            <DialogContent>
-              You have {answered} answer{answered === 1 ? '' : 's'} that {answered === 1 ? 'is' : 'are'} not submitted.
-              They stay on this device until you close the app, but they are not saved to Dataverse until you submit.
-            </DialogContent>
-            <DialogActions>
-              <Button size="large" onClick={() => setLeaveTo(undefined)}>
-                Stay
-              </Button>
-              <Button size="large" appearance="primary" onClick={() => leaveTo && navigate(leaveTo)}>
-                Leave
-              </Button>
-            </DialogActions>
-          </DialogBody>
-        </DialogSurface>
-      </Dialog>
+      <LeaveGuard
+        when={hasUnsaved}
+        allow={(path) => path === `/audit/${auditId}/summary`}
+        title="Leave this checklist?"
+        message={`You have ${answered} answer${answered === 1 ? '' : 's'} not submitted yet. They stay on this device until you close the app, but they are not saved until you submit.`}
+      />
     </div>
   )
 }

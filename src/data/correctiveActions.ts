@@ -55,19 +55,6 @@ function byDueDate(a: CorrectiveAction, b: CorrectiveAction): number {
   return (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity)
 }
 
-// QA queue: everything Open or In progress, soonest due first (no due date last).
-export async function getOpenCorrectiveActions(): Promise<CorrectiveAction[]> {
-  const { Open, InProgress } = CorrectiveActionStatusChoice
-  const rows = unwrap(
-    await Cr123_correctiveactionsService.getAll({
-      select: ACTION_COLUMNS,
-      filter: `statecode eq 0 and (cr123_status eq ${Open} or cr123_status eq ${InProgress})`,
-    }),
-    'load corrective actions',
-  )
-  return rows.map(toCorrectiveAction).sort(byDueDate)
-}
-
 export async function getCorrectiveActionsForAudit(auditId: string): Promise<CorrectiveAction[]> {
   const rows = unwrap(
     await Cr123_correctiveactionsService.getAll({
