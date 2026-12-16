@@ -180,8 +180,8 @@ export default function Summary() {
           </div>
           <Body1>
             {submit.result === AuditResultChoice.Fail
-              ? // Restore "QA has been notified and will follow up on this shipment." once the Power Automate flow exists.
-                'Audit submitted. A QA follow-up will be created for failed audits.'
+              ? // The "IQA - Failed audit creates corrective action" flow notifies QA (Teams + email).
+                'QA has been notified and will follow up on this shipment.'
               : 'Thanks - the shipment passed inspection.'}
           </Body1>
           <Button appearance="primary" size="large" className={styles.footerButton} onClick={() => navigate('/')}>
