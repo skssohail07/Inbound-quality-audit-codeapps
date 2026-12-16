@@ -9,7 +9,8 @@ import Checklist from './screens/Checklist'
 import { AuditDraftProvider } from './context/AuditDraftContext'
 import Summary from './screens/Summary'
 import QaQueue from './screens/QaQueue'
-import QaAction from './screens/QaAction'
+import ActionDetail from './screens/ActionDetail'
+import QaGuard from './components/QaGuard'
 
 // TEMPORARY: data layer test page, only in dev builds. Delete with src/screens/DevTest.tsx.
 const DevTest = import.meta.env.DEV ? lazy(() => import('./screens/DevTest')) : null
@@ -95,8 +96,11 @@ function App() {
             <Route path="/scan" element={<Scan />} />
             <Route path="/audit/:auditId/checklist" element={<Checklist />} />
             <Route path="/audit/:auditId/summary" element={<Summary />} />
-            <Route path="/qa" element={<QaQueue />} />
-            <Route path="/qa/action/:actionId" element={<QaAction />} />
+            {/* QA leads only (QA_LEAD_EMAILS in src/config.ts). */}
+            <Route element={<QaGuard />}>
+              <Route path="/qa" element={<QaQueue />} />
+              <Route path="/qa/action/:actionId" element={<ActionDetail />} />
+            </Route>
             {DevTest && (
               <Route
                 path="/dev"

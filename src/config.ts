@@ -1,8 +1,8 @@
 // TEMPORARY: QA leads are decided by this hardcoded list of email addresses.
 // Replace later with a real role source (e.g. a Dataverse security role or a table).
 export const QA_LEAD_EMAILS: readonly string[] = [
-  'Pranshu.kapoor@xebia.com',
-  'Sohail.SK@xebia.com',
+  
+  'Sohail.SK@xebia.com'
 ]
 
 // An audit passes only with a score of at least this percentage (and no Critical defect).

@@ -1,8 +1,8 @@
 import { Cr123_audititemsService } from '../generated'
 import type { Cr123_audititems, Cr123_audititemsBase } from '../generated/models/Cr123_audititemsModel'
-import type { AuditItemResultChoice, DefectSeverityChoice, DefectTypeChoice } from './choices'
+import { AuditItemResultChoice, type DefectSeverityChoice, type DefectTypeChoice } from './choices'
 import type { Audit } from './audits'
-import { assertGuid, createPayload, unwrap } from './dataverse'
+import { assertGuid, createPayload, idFilters, unwrap } from './dataverse'
 
 export interface AuditItem {
   id: string
@@ -52,6 +52,22 @@ export async function getAuditItems(auditId: string): Promise<AuditItem[]> {
     'load the audit items',
   )
   return rows.map(toAuditItem).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+}
+
+// Failed items of several audits at once (e.g. worst severity in the QA queue).
+export async function getFailedItemsForAudits(auditIds: readonly string[]): Promise<AuditItem[]> {
+  const pages = await Promise.all(
+    idFilters('_new_audit_value', auditIds).map(async (ids) =>
+      unwrap(
+        await Cr123_audititemsService.getAll({
+          select: ITEM_COLUMNS,
+          filter: `${ids} and cr123_result eq ${AuditItemResultChoice.Fail}`,
+        }),
+        'load failed audit items',
+      ),
+    ),
+  )
+  return pages.flat().map(toAuditItem)
 }
 
 export interface NewAuditItem {

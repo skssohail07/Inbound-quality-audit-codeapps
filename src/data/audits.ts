@@ -1,8 +1,10 @@
 import { New_auditsService } from '../generated'
 import type { New_audits, New_auditsBase } from '../generated/models/New_auditsModel'
-import { AuditResultChoice, AuditStatusChoice } from './choices'
-import { assertGuid, createPayload, odataString, parseDateTime, unwrap } from './dataverse'
+import { AuditResultChoice, AuditStatusChoice, DefectSeverityChoice } from './choices'
+import { assertGuid, createPayload, idFilters, odataString, parseDateTime, unwrap } from './dataverse'
 import { getVendorName, getVendors } from './vendors'
+import { getFailedItemsForAudits } from './auditItems'
+import { getCorrectiveActionsForAudits } from './correctiveActions'
 
 // The badge Home shows: Draft while the audit is in progress, otherwise its result.
 export type AuditStatus = 'Draft' | 'Pass' | 'Fail'
@@ -104,6 +106,72 @@ export async function getAudit(auditId: string): Promise<Audit> {
   const row = unwrap(await New_auditsService.get(assertGuid(auditId), { select: AUDIT_COLUMNS }), 'load the audit')
   const vendorName = row._new_vendor_value ? await getVendorName(row._new_vendor_value) : ''
   return toAudit(row, vendorName)
+}
+
+// Several audits by id, with vendor names (e.g. for rows in the QA queue).
+export async function getAuditsByIds(auditIds: readonly string[]): Promise<Map<string, Audit>> {
+  if (auditIds.length === 0) return new Map()
+  const [pages, vendors] = await Promise.all([
+    Promise.all(
+      idFilters('new_auditid', auditIds).map(async (filter) =>
+        unwrap(await New_auditsService.getAll({ select: AUDIT_COLUMNS, filter }), 'load audits'),
+      ),
+    ),
+    getVendors(),
+  ])
+  const vendorNames = new Map(vendors.map((v) => [v.id, v.name]))
+  return new Map(
+    pages
+      .flat()
+      .map((r) => [r.new_auditid, toAudit(r, (r._new_vendor_value && vendorNames.get(r._new_vendor_value)) || '(inactive vendor)')]),
+  )
+}
+
+export interface FailedAuditNeedingAction {
+  audit: Audit
+  worstSeverity?: DefectSeverityChoice
+}
+
+const SEVERITY_RANK: Record<DefectSeverityChoice, number> = {
+  [DefectSeverityChoice.Minor]: 1,
+  [DefectSeverityChoice.Major]: 2,
+  [DefectSeverityChoice.Critical]: 3,
+}
+
+// Submitted audits with Result = Fail that have no corrective action yet, newest first.
+export async function getFailedAuditsNeedingAction(): Promise<FailedAuditNeedingAction[]> {
+  const rows = unwrap(
+    await New_auditsService.getAll({
+      select: AUDIT_COLUMNS,
+      filter: `new_status eq ${AuditStatusChoice.Submitted} and new_result eq ${AuditResultChoice.Fail} and statecode eq 0`,
+    }),
+    'load failed audits',
+  )
+  if (rows.length === 0) return []
+
+  const ids = rows.map((r) => r.new_auditid)
+  const [actions, failedItems, vendors] = await Promise.all([
+    getCorrectiveActionsForAudits(ids),
+    getFailedItemsForAudits(ids),
+    getVendors(),
+  ])
+  const hasAction = new Set(actions.map((a) => a.auditId))
+  const vendorNames = new Map(vendors.map((v) => [v.id, v.name]))
+
+  const worst = new Map<string, DefectSeverityChoice>()
+  for (const item of failedItems) {
+    if (!item.auditId || item.severity === undefined) continue
+    const current = worst.get(item.auditId)
+    if (current === undefined || SEVERITY_RANK[item.severity] > SEVERITY_RANK[current]) worst.set(item.auditId, item.severity)
+  }
+
+  return rows
+    .filter((r) => !hasAction.has(r.new_auditid))
+    .map((r) => ({
+      audit: toAudit(r, (r._new_vendor_value && vendorNames.get(r._new_vendor_value)) || '(inactive vendor)'),
+      worstSeverity: worst.get(r.new_auditid),
+    }))
+    .sort((a, b) => (b.audit.auditDate?.getTime() ?? 0) - (a.audit.auditDate?.getTime() ?? 0))
 }
 
 export interface NewDraftAudit {

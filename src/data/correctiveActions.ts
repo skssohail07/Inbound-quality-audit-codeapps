@@ -5,7 +5,7 @@ import type {
 } from '../generated/models/Cr123_correctiveactionsModel'
 import { CorrectiveActionStatusChoice, type ActionTypeChoice } from './choices'
 import type { Audit } from './audits'
-import { assertGuid, createPayload, parseDateOnly, parseDateTime, toDateOnly, unwrap } from './dataverse'
+import { assertGuid, createPayload, idFilters, parseDateOnly, parseDateTime, toDateOnly, unwrap } from './dataverse'
 
 // Corrective actions are linked to their audit through new_Audit. The older
 // cr123_AuditItem lookup is ignored: never read for logic and never written.
@@ -20,9 +20,11 @@ export interface CorrectiveAction {
   status?: CorrectiveActionStatusChoice
   notes: string
   closedOn?: Date
+  createdOn?: Date
 }
 
 const ACTION_COLUMNS = [
+  'createdon',
   'cr123_correctiveactionid',
   'cr123_name',
   '_new_audit_value',
@@ -45,6 +47,7 @@ function toCorrectiveAction(r: Cr123_correctiveactions): CorrectiveAction {
     status: r.cr123_status,
     notes: r.cr123_resolutionnotes ?? '',
     closedOn: parseDateTime(r.cr123_closedon),
+    createdOn: parseDateTime(r.createdon),
   }
 }
 
@@ -76,6 +79,29 @@ export async function getCorrectiveActionsForAudit(auditId: string): Promise<Cor
   return rows.map(toCorrectiveAction).sort(byDueDate)
 }
 
+// QA queue list: actions with the given statuses (all when none given), newest first.
+export async function getCorrectiveActions(statuses?: readonly CorrectiveActionStatusChoice[]): Promise<CorrectiveAction[]> {
+  const statusFilter = statuses?.length ? `(${statuses.map((s) => `cr123_status eq ${s}`).join(' or ')})` : undefined
+  const rows = unwrap(
+    await Cr123_correctiveactionsService.getAll({
+      select: ACTION_COLUMNS,
+      filter: ['statecode eq 0', statusFilter].filter(Boolean).join(' and '),
+    }),
+    'load corrective actions',
+  )
+  return rows.map(toCorrectiveAction).sort((a, b) => (b.createdOn?.getTime() ?? 0) - (a.createdOn?.getTime() ?? 0))
+}
+
+// Actions for several audits at once (any status).
+export async function getCorrectiveActionsForAudits(auditIds: readonly string[]): Promise<CorrectiveAction[]> {
+  const pages = await Promise.all(
+    idFilters('_new_audit_value', auditIds).map(async (filter) =>
+      unwrap(await Cr123_correctiveactionsService.getAll({ select: ACTION_COLUMNS, filter }), 'load corrective actions'),
+    ),
+  )
+  return pages.flat().map(toCorrectiveAction)
+}
+
 export async function getCorrectiveAction(actionId: string): Promise<CorrectiveAction> {
   const row = unwrap(
     await Cr123_correctiveactionsService.get(assertGuid(actionId), { select: ACTION_COLUMNS }),
@@ -84,25 +110,27 @@ export async function getCorrectiveAction(actionId: string): Promise<CorrectiveA
   return toCorrectiveAction(row)
 }
 
+// All optional: the QA queue creates an empty action first and fills it in on the detail screen.
 export interface NewCorrectiveAction {
-  ownerEmail: string
-  actionType: ActionTypeChoice
-  dueDate: Date
+  ownerEmail?: string
+  actionType?: ActionTypeChoice
+  dueDate?: Date
   notes?: string
 }
 
 // Creates an Open corrective action for an audit and returns its id.
-// Name (required in Dataverse) is generated: "Action for <audit number>".
+// Name (required in Dataverse) is generated: "Action for <audit number, or shipment ref>"
+// (audit.reference falls back to the shipment ref while the audit number is blank).
 export async function createCorrectiveAction(
   audit: Pick<Audit, 'id' | 'reference'>,
-  input: NewCorrectiveAction,
+  input: NewCorrectiveAction = {},
 ): Promise<string> {
   const record = createPayload<Omit<Cr123_correctiveactionsBase, 'cr123_correctiveactionid'>>({
     cr123_name: `Action for ${audit.reference}`,
     'new_Audit@odata.bind': `/new_audits(${assertGuid(audit.id)})`,
     new_owneremail: input.ownerEmail,
     new_actiontypev: input.actionType, // trailing "v" is a naming quirk in Dataverse
-    cr123_duedate: toDateOnly(input.dueDate),
+    cr123_duedate: input.dueDate ? toDateOnly(input.dueDate) : undefined,
     cr123_status: CorrectiveActionStatusChoice.Open,
     cr123_resolutionnotes: input.notes,
   })

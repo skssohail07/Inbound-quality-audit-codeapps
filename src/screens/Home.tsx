@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   Badge,
   Body1,
@@ -8,6 +8,7 @@ import {
   Card,
   CardHeader,
   MessageBar,
+  MessageBarActions,
   MessageBarBody,
   MessageBarTitle,
   Spinner,
@@ -43,6 +44,9 @@ type State =
 export default function Home() {
   const styles = useStyles()
   const navigate = useNavigate()
+  const location = useLocation()
+  // A short message from another screen, e.g. the QA access check.
+  const [notice, setNotice] = useState<string | undefined>(() => (location.state as { notice?: string } | null)?.notice)
   const [state, setState] = useState<State>({ status: 'loading' })
   const [qa, setQa] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -81,6 +85,23 @@ export default function Home() {
 
   return (
     <div className={styles.page}>
+      {notice && (
+        <MessageBar intent="warning">
+          <MessageBarBody>{notice}</MessageBarBody>
+          <MessageBarActions>
+            <Button
+              style={{ minHeight: '44px' }}
+              onClick={() => {
+                setNotice(undefined)
+                navigate('.', { replace: true, state: null }) // so a refresh doesn't show it again
+              }}
+            >
+              Dismiss
+            </Button>
+          </MessageBarActions>
+        </MessageBar>
+      )}
+
       <Button appearance="primary" size="large" className={styles.startButton} onClick={() => navigate('/scan')}>
         Start new audit
       </Button>

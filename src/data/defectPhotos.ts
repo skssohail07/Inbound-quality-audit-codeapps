@@ -22,6 +22,36 @@ export async function createDefectPhoto(auditItemId: string, name: string): Prom
   return created.new_defectphotoid
 }
 
+export interface DefectPhotoRow {
+  id: string
+  name: string
+}
+
+// The photos saved for one audit item, in name order ("... Photo 1", "... Photo 2").
+// Images are not included; load them with downloadDefectPhotoImage.
+export async function listDefectPhotos(auditItemId: string): Promise<DefectPhotoRow[]> {
+  const rows = unwrap(
+    await New_defectphotosService.getAll({
+      select: ['new_defectphotoid', 'new_name'],
+      filter: `_new_audititem_value eq ${assertGuid(auditItemId)} and statecode eq 0`,
+    }),
+    'load defect photos',
+  )
+  return rows
+    .map((r) => ({ id: r.new_defectphotoid, name: r.new_name ?? '' }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+}
+
+// The image as a Blob: the 144x144 thumbnail by default, or the full-size photo.
+// Show it with URL.createObjectURL and revoke the URL when done.
+export async function downloadDefectPhotoImage(defectPhotoId: string, fullSize = false): Promise<Blob> {
+  const bytes = unwrap(
+    await New_defectphotosService.downloadImage(assertGuid(defectPhotoId), 'new_photo', fullSize),
+    'load the photo',
+  )
+  return new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }) // Dataverse stores images as JPEG
+}
+
 // Uploads the (already compressed) image into the photo row's new_photo column.
 export async function uploadDefectPhotoImage(defectPhotoId: string, file: File): Promise<void> {
   unwrap(await New_defectphotosService.upload(assertGuid(defectPhotoId), 'new_photo', file), 'upload the photo')

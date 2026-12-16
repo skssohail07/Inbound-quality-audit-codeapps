@@ -26,6 +26,17 @@ export function assertGuid(id: string): string {
   return id
 }
 
+// "column eq id1 or column eq id2 ..." filters for many ids, split into chunks so the
+// request URL stays short. Run one query per returned filter.
+export function idFilters(column: string, ids: readonly string[], chunkSize = 20): string[] {
+  const unique = [...new Set(ids)].map(assertGuid)
+  const filters: string[] = []
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    filters.push('(' + unique.slice(i, i + chunkSize).map((id) => `${column} eq ${id}`).join(' or ') + ')')
+  }
+  return filters
+}
+
 // Quotes a text value for an OData filter (a ' inside the value is doubled).
 export function odataString(value: string): string {
   return `'${value.replace(/'/g, "''")}'`
